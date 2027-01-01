@@ -74,12 +74,14 @@ static void group(void *ctx, unsigned id, size_t off, size_t n) {
     const int64_t *keys = s->keys + off;
     const double *v = s->values + off;
     double *sums = s->sums + s->stride * id;
-    unsigned char *seen = s->seen + s->domain * id;
+    unsigned char *seen = s->seen + s->stride * id;
+    // A nonempty group summing to zero must contain a nonpositive
+    // input. Only those inputs need a second random write for presence.
     for (size_t i = 0; i < n; i++) {
         uint64_t k = (uint64_t)keys[i];
         if (k >= s->domain) { s->invalid[id] = 1; return; }
         sums[k] += v[i];
-        seen[k] = 1;
+        if (v[i] <= 0) seen[k] = 1;
     }
 }
 
@@ -88,21 +90,25 @@ int vk_group_sum(vk_pool *p, size_t rows, const int64_t *keys, const double *val
     if (!p || !count || !domain || !out_keys || !out_values || (rows && (!keys || !values))) return -1;
     unsigned threads = vk_threads(p);
     if (domain > SIZE_MAX / sizeof(double) / threads) return -1;
-    group_state s = {.keys=keys, .values=values, .domain=domain, .stride=domain};
+    // Even a tiny group dictionary gets private cache lines. Extra padding
+    // keeps the last and first entries apart for unaligned calloc results.
+    size_t stride = domain + 64;
+    if (stride > SIZE_MAX / sizeof(double) / threads) return -1;
+    group_state s = {.keys=keys, .values=values, .domain=domain, .stride=stride};
     s.sums = calloc(threads * s.stride, sizeof(double));
-    s.seen = calloc(threads * domain, 1);
+    s.seen = calloc(threads * stride, 1);
     int rc = -1;
     if (!s.sums || !s.seen || vk_scan(p, rows, group, &s)) goto done;
     for (unsigned t = 0; t < threads; t++) if (s.invalid[t]) goto done;
     for (unsigned t = 1; t < threads; t++) {
         for (size_t i = 0; i < domain; i++) {
             s.sums[i] += s.sums[t * s.stride + i];
-            s.seen[i] |= s.seen[t * domain + i];
+            s.seen[i] |= s.seen[t * stride + i];
         }
     }
     size_t used = 0;
     for (size_t i = 0; i < domain; i++) {
-        if (!s.seen[i]) continue;
+        if (!s.seen[i] && s.sums[i] == 0) continue;
         out_keys[used] = (int64_t)i;
         out_values[used++] = s.sums[i];
     }

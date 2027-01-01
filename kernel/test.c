@@ -2,6 +2,52 @@
 #include <assert.h>
 #include <stdatomic.h>
 #include <stdio.h>
+
+// Scalar differential checks across irregular batch and ticket boundaries.
+// All arithmetic is exactly representable, including negative/cancelling groups.
+static void differential(vk_pool *p) {
+    enum { K = 257, M = 5 * VK_GRAIN + 131 };
+    static int64_t keys[M], dim[K], ids[K];
+    static double a[M], b[M], weights[K], out[K];
+    uint32_t seed = 56117;
+    for (int i = 0; i < K; i++) {
+        dim[i] = K-1-i;
+        weights[i] = (int)dim[i] - 99;
+    }
+    for (int pass = 0; pass < 5; pass++) {
+        size_t rows = M - pass * 173;
+        double sums[K] = {0}, expected_dot = 0, expected_filter = 0, expected_join = 0;
+        int present[K] = {0};
+        for (size_t i = 0; i < rows; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            int j = seed % K;
+            if (pass == 1 && (seed & 15)) j = 123;
+            if (pass == 2) j = 3;
+            keys[i] = j;
+            a[i] = pass == 3 ? 0 : (int)(seed % 17) - 8;
+            b[i] = (int)(i % 13) - 6;
+            sums[j] += a[i];
+            present[j] = 1;
+            expected_dot += a[i]*b[i];
+            if (j >= 5 && j < 150 && b[i] >= -4 && b[i] < 2) expected_filter += a[i]*b[i];
+            if (j > 0) expected_join += j - 99;
+        }
+        double sum;
+        vk_filter f = {keys,b,5,150,-4,2};
+        assert(!vk_dot(p,rows,a,b,NULL,&sum) && sum == expected_dot);
+        assert(!vk_dot(p,rows,a,b,&f,&sum) && sum == expected_filter);
+        assert(!vk_join_sum(p,rows,keys,K-1,dim,weights,K,&sum) && sum == expected_join);
+        size_t count, at = 0;
+        assert(!vk_group_sum(p,rows,keys,a,K,ids,out,&count));
+        for (int i = 0; i < K; i++) if (present[i]) {
+            assert(at < count && ids[at] == i && out[at] == sums[i]);
+            at++;
+        }
+        assert(at == count);
+        keys[rows-1] = -1;
+        assert(vk_group_sum(p,rows,keys,a,K,ids,out,&count) < 0);
+    }
+}
 static void operators(vk_pool *p) {
     int64_t keys[] = {2, 0, 2, 4, 4}, ids[5], dim[] = {4, 2, 0};
     double a[] = {2, 1, -2, 5, 7}, b[] = {3, 4, 2, 1, 0}, out[5], sum;
@@ -38,6 +84,7 @@ int main(void) {
             for (size_t j = 0; j < N; j++) assert(atomic_exchange(hits+j,0)==(j<n));
         }
         operators(p);
+        differential(p);
         vk_destroy(p);
     }
     puts("kernel tests passed");

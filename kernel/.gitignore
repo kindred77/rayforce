@@ -2,3 +2,4 @@ vk-test
 vk-query
 *.o
 *.a
+vk-sanitize

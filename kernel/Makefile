@@ -13,3 +13,8 @@ test: libvk.a test.c
 
 vk-query: libvk.a bench/query.c bench/olap.h bench/common.h
 	$(CC) $(FLAGS) -Wno-unused-function -Wno-unused-variable bench/query.c libvk.a -o $@
+
+sanitizers: $(SRC) test.c vk.h
+	$(CC) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $(SRC) test.c -o vk-sanitize
+	./vk-sanitize
+.PHONY: sanitizers
