@@ -1,0 +1,12 @@
+CFLAGS ?= -O3 -march=native
+FLAGS = -std=c17 -Wall -Wextra -Werror -pthread $(CFLAGS)
+SRC = pool.c
+all: libvk.a
+%.o: %.c vk.h
+	$(CC) $(FLAGS) -c $< -o $@
+libvk.a: $(SRC:.c=.o)
+	$(AR) rcs $@ $^
+test: libvk.a test.c
+	$(CC) $(FLAGS) test.c libvk.a -o vk-test
+	./vk-test
+.PHONY: all test
