@@ -10,3 +10,6 @@ test: libvk.a test.c
 	$(CC) $(FLAGS) test.c libvk.a -o vk-test
 	./vk-test
 .PHONY: all test
+
+vk-query: libvk.a bench/query.c bench/olap.h bench/common.h
+	$(CC) $(FLAGS) -Wno-unused-function -Wno-unused-variable bench/query.c libvk.a -o $@
