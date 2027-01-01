@@ -1,6 +1,6 @@
 CFLAGS ?= -O3 -march=native
-FLAGS = -std=c17 -Wall -Wextra -Werror -pthread $(CFLAGS)
-SRC = pool.c
+FLAGS = -std=c17 -Wall -Wextra -Werror -pthread -fopenmp-simd $(CFLAGS)
+SRC = pool.c operators.c
 all: libvk.a
 %.o: %.c vk.h
 	$(CC) $(FLAGS) -c $< -o $@
