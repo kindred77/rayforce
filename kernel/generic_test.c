@@ -172,8 +172,55 @@ static void hashes(void) {
     vk_memory_destroy(m);
     vk_destroy(p);
 }
+
+static int check_tuple(void *ctx, vk_flow *next, const vk_batch *b) {
+    (void)next;
+    unsigned *found = ctx;
+    assert(b->width == 7);
+    for (size_t i = 0; i < b->rows; i++) {
+        bool valid;
+        vk_cell c;
+        assert(!vk_read(&b->cols[3],i,&c,&valid));
+        unsigned index = valid ? (unsigned)c.i : 2;
+        assert(index <= 2 && !(*found & (1u << index)));
+        *found |= 1u << index;
+        assert(!vk_read(&b->cols[4],i,&c,&valid) && valid && c.f==index+1);
+    }
+    return VK_OK;
+}
+
+static void growth_and_nulls(void) {
+    vk_pool *p = vk_create(1);
+    vk_memory *m = vk_memory_create(1,4096,1024);
+    assert(p && m);
+    size_t base = vk_reserved(m);
+    int64_t ids[100];
+    double values[100];
+    for (int i=0; i<100; i++) { ids[i]=i; values[i]=i+1; }
+    vk_vector cols[] = {vk_flat(VK_I64,100,ids,NULL),vk_flat(VK_F64,100,values,NULL)};
+    vk_groups *g;
+    assert(!vk_groups_create(m,(vk_keys){1,{0}},1,&g));
+    vk_stage stage = {vk_groups_push,g};
+    assert(vk_execute(p,m,&(vk_batch){100,2,cols},&stage,1,NULL)==VK_NOMEM);
+    vk_groups_destroy(g);
+    assert(vk_reserved(m)==base && vk_peak(m)<=4096);
+
+    uint64_t mask=3;
+    vk_vector v = vk_constant(VK_I64,3,ids,NULL);
+    vk_vector four[] = {v,v,v,vk_flat(VK_I64,3,ids,&mask),vk_flat(VK_F64,3,values,NULL)};
+    assert(!vk_groups_create(m,(vk_keys){4,{0,1,2,3}},4,&g));
+    stage.state=g;
+    assert(!vk_execute(p,m,&(vk_batch){3,5,four},&stage,1,NULL));
+    unsigned found=0;
+    assert(!vk_groups_finish(g,&(vk_stage){check_tuple,&found},1,NULL) && found==7);
+    vk_groups_destroy(g);
+    assert(vk_reserved(m)==base);
+    vk_memory_destroy(m);
+    vk_destroy(p);
+}
 int main(void) {
     vectors();
     pipelines();
     hashes();
+    growth_and_nulls();
 }

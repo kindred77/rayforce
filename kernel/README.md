@@ -1,6 +1,6 @@
 # Standalone vector kernel
 
-This C17 prototype runs directly over borrowed, non-null numeric columns. The static library needs only libc and pthreads. No SQL or Rayfall runtime, parser, planner, optimizer, catalog, storage, or database library is linked. Only the comparison adapters in `bench/` depend on the original engines.
+This C17 prototype supports borrowed numeric columns. The [generic API](GENERIC.md) includes nullable vectors, budgeted worker arenas, composable push stages, composite grouping and many-to-many inner joins. See the [large-scale results](results/generic/README.md). The dense interfaces below accept non-null columns. The static library needs only libc and pthreads. No SQL or Rayfall runtime, parser, planner, optimizer, catalog, storage, or database library is linked. Only the comparison adapters in `bench/` depend on the original engines.
 
 ## Build and test
 
@@ -15,7 +15,7 @@ make vk-query
 
 The last command verifies a four-thread sum by key against an independent scalar result before and after timing. It prints elapsed nanoseconds and iteration count. The tests also cover uneven tails, empty input, duplicate dimension keys, missing matches, bounds, negative values, zero-sum groups, worker counts from one through four and exactly-once delivery.
 
-To embed, copy `vk.h`, `pool.c`, `operators.c`, `Makefile` and the MIT license. Run `make libvk.a` and link the caller with `libvk.a -pthread`. The default build targets the local CPU. Rebuild on a different CPU or provide portable CFLAGS. SIMD reduction directives use GCC's -fopenmp-simd without the OpenMP runtime.
+To embed, copy `vk.h`, `internal.h`, `pool.c`, `operators.c`, `vector.c`, `pipeline.c`, `hash.c`, `Makefile` and the MIT license. Run `make libvk.a` and link the caller with `libvk.a -pthread`. The default build targets the local CPU. Rebuild on a different CPU or provide portable CFLAGS. SIMD reduction directives use GCC's -fopenmp-simd without the OpenMP runtime.
 
 ```c
 #include "vk.h"
