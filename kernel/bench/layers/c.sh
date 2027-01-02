@@ -11,3 +11,4 @@ build() {
     -ffp-contract=fast -fno-signed-zeros -fno-trapping-math -DDIRECT "$@" "$R/librayforce.a" -lm -pthread
 }
 build bench/rquery.c -o "$O/ray"
+build bench/layers/rayx.c -o "$O/rayx"
