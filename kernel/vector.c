@@ -3,20 +3,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef union { max_align_t alignment; size_t bytes; } header;
+typedef struct { _Alignas(64) size_t bytes; } header;
 
 void *vk_alloc(vk_memory *m, size_t count, size_t unit) {
-    if (!count || !unit || count > (SIZE_MAX-sizeof(header))/unit) return NULL;
-    size_t bytes = count*unit + sizeof(header);
+    if (!count || !unit || count > (SIZE_MAX-sizeof(header)-63)/unit) return NULL;
+    size_t bytes = (count*unit + sizeof(header) + 63) & ~(size_t)63;
     size_t used = atomic_load(&m->used);
     do {
         if (bytes > m->limit-used) return NULL;
     } while (!atomic_compare_exchange_weak(&m->used, &used, used+bytes));
-    header *h = calloc(1, bytes);
+    header *h = aligned_alloc(64, bytes);
     if (!h) {
         atomic_fetch_sub(&m->used, bytes);
         return NULL;
     }
+    memset(h,0,bytes);
     h->bytes = bytes;
     size_t peak = atomic_load(&m->peak);
     while (peak < used+bytes && !atomic_compare_exchange_weak(&m->peak, &peak, used+bytes)) {}
