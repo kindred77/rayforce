@@ -7,4 +7,5 @@ build() {
         -Wl,-rpath,"$D/build/cloud/src" -lduckdb -pthread
 }
 build bench/dquery.cpp -o "$2/duck"
+cp "$2/duck" "$2/op_duck"
 build -DCOMPLEX_CASE bench/complex_db.cpp -o "$2/duckx"

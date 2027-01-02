@@ -12,3 +12,5 @@ build() {
 }
 build bench/rquery.c -o "$O/ray"
 build bench/layers/rayx.c -o "$O/rayx"
+cp "$O/vk" "$O/op_vk"
+cp "$O/ray" "$O/op_ray"

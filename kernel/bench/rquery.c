@@ -4,6 +4,7 @@
 #include "core/pool.h"
 #include "olap.h"
 extern ray_t* exec_reduction(ray_graph_t*,ray_op_t*,ray_t*);
+extern ray_t* exec_group(ray_graph_t*,ray_op_t*,ray_t*,int64_t);
 static ray_graph_t *rg;static ray_op_t *reduce;
 static ray_graph_t *g;
 static ray_op_t *root;
@@ -21,7 +22,11 @@ static void run(int verify){
 #ifdef DIRECT
  SAMPLE_START
 #endif
+#ifdef DIRECT
+ ray_t *r=getenv("OPERATOR")?exec_group(g,root,g->table,0):ray_execute(g,root);
+#else
  ray_t *r=ray_execute(g,root);
+#endif
  if(!r||RAY_IS_ERR(r)){fprintf(stderr,"exec error %s\n",r?ray_err_msg(r):"null");exit(2);}
  if(query==JOIN){
   ray_t* w=ray_table_get_col(r,wid);CHECK(w&&w->len==n);

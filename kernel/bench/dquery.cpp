@@ -25,6 +25,9 @@ struct Source {
  }
 };
 static Source fact,dim;
+#ifdef DIRECT
+#include "layers/group.hpp"
+#endif
 struct Cursor:GlobalTableFunctionState{
  std::atomic<idx_t> pos{0};
  idx_t MaxThreads() const override {return threads;}
@@ -34,7 +37,7 @@ template<Source &s>static unique_ptr<FunctionData> bind_cols(ClientContext&,Tabl
  types=s.types;names=s.names;return make_uniq<TableFunctionData>();
 }
 template<Source &s>static void scan_cols(ClientContext&,TableFunctionInput &input,DataChunk &out){
- #ifdef DIRECT
+#ifdef DIRECT
     auto i=direct::claim(input,input.global_state->Cast<Cursor>().pos);
 #else
     auto i=input.global_state->Cast<Cursor>().pos.fetch_add(1,std::memory_order_relaxed);
@@ -98,7 +101,14 @@ int main(int argc,char**argv){
  if(query==FILTER)fact.col("daynum",LogicalType::BIGINT,day,n);
  if(query==JOIN){dim.col("id",LogicalType::BIGINT,dimkey,k);dim.col("wt",LogicalType::DOUBLE,weight,k);}
  DBConfig conf;conf.SetOptionByName("threads",Value::BIGINT(threads));
- DuckDB db(nullptr,&conf);Connection c(db);c.BeginTransaction();
+ DuckDB db(nullptr,&conf);Connection c(db);
+#ifdef DIRECT
+ if(getenv("PERFECT") || getenv("OPERATOR")) {
+  auto setting=c.Query("SET perfect_ht_threshold=18");
+  CHECK(!setting->HasError());
+ }
+#endif
+ c.BeginTransaction();
  CHECK(TaskScheduler::GetScheduler(*db.instance).NumberOfThreads()==(idx_t)threads);
  register_source<fact>(*c.context,"fact_data");
  if(query==JOIN)register_source<dim>(*c.context,"dim_data");
@@ -107,7 +117,7 @@ int main(int argc,char**argv){
  "SELECT sum(wt) FROM fact_data() JOIN dim_data() USING(id)",
  "SELECT sum(price*disc) FROM fact_data()"};
  auto stmt=c.Prepare(sql[query]);if(stmt->HasError()){fprintf(stderr,"%s\n",stmt->GetError().c_str());return 2;}
- #ifdef DIRECT
+#ifdef DIRECT
  if (getenv("L3")) { plan=stmt.get(); sample(run); }
  else direct::replay(c,*stmt);
 #else

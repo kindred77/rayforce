@@ -62,10 +62,19 @@ struct Output final : PhysicalResultCollector {
 #endif
     }
 };
+#ifndef COMPLEX_CASE
+static void group_only(ClientContext &,PreparedStatementData &);
+#endif
 static void replay(Connection &c,PreparedStatement &stmt) {
     int calls=0;
     ClientConfig::GetConfig(*c.context).get_result_collector=[&](ClientContext &ctx,PreparedStatementData &data) {
         ASSERT_ROW(++calls==1);
+#ifndef COMPLEX_CASE
+        if(getenv("OPERATOR")) {
+            group_only(ctx,data);
+            return PhysicalResultCollector::GetResultCollector(ctx,data);
+        }
+#endif
         auto &ex=ctx.GetExecutor();
         auto out=make_uniq<Output>(data);
         for(int i=-1;i<3;i++) {
