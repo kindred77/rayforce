@@ -7,6 +7,9 @@
 #include "duckdb/storage/statistics/base_statistics.hpp"
 #include "duckdb/storage/statistics/numeric_stats.hpp"
 #include "olap.h"
+#ifdef DIRECT
+#include "layers/physical.hpp"
+#endif
 using namespace duckdb;
 struct Source {
  vector<LogicalType> types;
@@ -31,7 +34,11 @@ template<Source &s>static unique_ptr<FunctionData> bind_cols(ClientContext&,Tabl
  types=s.types;names=s.names;return make_uniq<TableFunctionData>();
 }
 template<Source &s>static void scan_cols(ClientContext&,TableFunctionInput &input,DataChunk &out){
- auto i=input.global_state->Cast<Cursor>().pos.fetch_add(1,std::memory_order_relaxed);
+ #ifdef DIRECT
+    auto i=direct::claim(input,input.global_state->Cast<Cursor>().pos);
+#else
+    auto i=input.global_state->Cast<Cursor>().pos.fetch_add(1,std::memory_order_relaxed);
+#endif
  if(i>=s.blocks.size()){out.SetChildCardinality(0);return;}
  auto &vec=s.blocks[i];
  for(idx_t c=0;c<vec.size();c++)out.data[c].Reference(vec[c]);
@@ -39,6 +46,9 @@ template<Source &s>static void scan_cols(ClientContext&,TableFunctionInput &inpu
 }
 template<Source &s>static void register_source(ClientContext&ctx,const char*name){
  TableFunction fn(name,{},scan_cols<s>,bind_cols<s>,init);
+#ifdef DIRECT
+    fn.init_local=direct::local;
+#endif
  fn.cardinality=[](ClientContext&,const FunctionData*) {
   idx_t rows=&s==&fact?n:k;
   return make_uniq<NodeStatistics>(rows,rows);
@@ -86,5 +96,10 @@ int main(int argc,char**argv){
  "SELECT sum(wt) FROM fact_data() JOIN dim_data() USING(id)",
  "SELECT sum(price*disc) FROM fact_data()"};
  auto stmt=c.Prepare(sql[query]);if(stmt->HasError()){fprintf(stderr,"%s\n",stmt->GetError().c_str());return 2;}
- plan=stmt.get();measure(run);c.Rollback();fact.blocks.clear();dim.blocks.clear();
+ #ifdef DIRECT
+ direct::replay(c,*stmt);
+#else
+ plan=stmt.get();measure(run);
+#endif
+ c.Rollback();fact.blocks.clear();dim.blocks.clear();
 }

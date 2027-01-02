@@ -8,6 +8,9 @@
 #include "duckdb/function/table_function_input.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
 #include "workload.h"
+#ifdef DIRECT
+#include "layers/physical.hpp"
+#endif
 using namespace duckdb;
 
 struct Input {
@@ -48,7 +51,11 @@ template<Input &s> static unique_ptr<FunctionData> bind_cols(ClientContext&,Tabl
     return make_uniq<TableFunctionData>();
 }
 template<Input &s> static void scan_cols(ClientContext&,TableFunctionInput &input,DataChunk &out) {
+    #ifdef DIRECT
+    auto i=direct::claim(input,input.global_state->Cast<Cursor>().pos);
+#else
     auto i=input.global_state->Cast<Cursor>().pos.fetch_add(1,std::memory_order_relaxed);
+#endif
     if (i>=s.blocks.size()) { out.SetChildCardinality(0); return; }
     auto &vec=s.blocks[i];
     for (idx_t c=0; c<vec.size(); c++) out.data[c].Reference(vec[c]);
@@ -91,6 +98,9 @@ int main(int argc,char **argv) {
     }
     auto stmt=c.Prepare(sql);
     if (stmt->HasError()) { fprintf(stderr,"%s\n",stmt->GetError().c_str()); return 2; }
+#ifdef DIRECT
+    direct::replay(c,*stmt);
+#else
     for (int r=-1; r<3; r++) {
         uint64_t start=nanos();
         auto result=stmt->Execute();
@@ -111,6 +121,7 @@ int main(int argc,char **argv) {
         REQUIRE(count==groups && !result->HasError());
         if (r>=0) record(dt,0);
     }
+#endif
     c.Rollback();
     fact.blocks.clear();
     dim.blocks.clear();
