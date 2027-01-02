@@ -101,9 +101,7 @@ int main(int argc,char **argv) {
     }
     auto stmt=c.Prepare(sql);
     if (stmt->HasError()) { fprintf(stderr,"%s\n",stmt->GetError().c_str()); return 2; }
-#ifdef DIRECT
-    if (!getenv("L3")) direct::replay(c,*stmt); else
-#endif
+    auto api=[&]() {
     for (int r=-1; r<3; r++) {
         uint64_t start=nanos();
         auto result=stmt->Execute();
@@ -125,6 +123,12 @@ int main(int argc,char **argv) {
         if (r>=0) record(dt,0);
     }
 
+    };
+#ifdef DIRECT
+    direct::compare(c,*stmt,api);
+#else
+    api();
+#endif
     c.Rollback();
     fact.blocks.clear();
     dim.blocks.clear();

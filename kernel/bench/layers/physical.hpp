@@ -77,6 +77,7 @@ static void replay(Connection &c,PreparedStatement &stmt) {
 #endif
         auto &ex=ctx.GetExecutor();
         auto out=make_uniq<Output>(data);
+        if(getenv("PLAN")) fprintf(stderr,"%s\n",out->plan.ToString().c_str());
         for(int i=-1;i<3;i++) {
             out->used=0;
             auto start=CLOCK_NS();
@@ -99,5 +100,16 @@ static void replay(Connection &c,PreparedStatement &stmt) {
     if(r->HasError()) { fprintf(stderr,"%s\n",r->GetError().c_str()); exit(2); }
     ASSERT_ROW(calls==1);
     ClientConfig::GetConfig(*c.context).get_result_collector=nullptr;
+}
+}
+
+// Keep both paths on the same statement, source allocations and pool.
+// Each block includes its own discarded, verified warmup.
+namespace direct {
+template<class T> static void compare(Connection &c,PreparedStatement &stmt,T api) {
+    const char *pair=getenv("PAIR");
+    if(pair && atoi(pair)) api();
+    if(pair || !getenv("L3")) replay(c,stmt);
+    if((pair && !atoi(pair)) || (!pair && getenv("L3"))) api();
 }
 }

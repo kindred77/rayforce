@@ -118,8 +118,7 @@ int main(int argc,char**argv){
  "SELECT sum(price*disc) FROM fact_data()"};
  auto stmt=c.Prepare(sql[query]);if(stmt->HasError()){fprintf(stderr,"%s\n",stmt->GetError().c_str());return 2;}
 #ifdef DIRECT
- if (getenv("L3")) { plan=stmt.get(); sample(run); }
- else direct::replay(c,*stmt);
+ direct::compare(c,*stmt,[&]() { plan=stmt.get(); sample(run); });
 #else
  plan=stmt.get();measure(run);
 #endif
