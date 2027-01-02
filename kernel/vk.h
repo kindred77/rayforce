@@ -86,3 +86,21 @@ int vk_execute(vk_pool *, vk_memory *, const vk_batch *, const vk_stage *,
                size_t stage_count, atomic_int *optional_status);
 int vk_emit(vk_flow *, const vk_batch *);
 int vk_select(vk_flow *, const vk_batch *, const size_t *indices, size_t count);
+
+// Hash stages support sparse signed integer keys. A group emits its key
+// columns followed by nullable SUM(F64), COUNT(value), COUNT(*).
+enum { VK_MAX_KEYS = 4 };
+typedef struct { size_t count, col[VK_MAX_KEYS]; } vk_keys;
+typedef struct vk_groups vk_groups;
+typedef struct vk_join vk_join;
+int vk_groups_create(vk_memory *, vk_keys, size_t value_column, vk_groups **);
+int vk_groups_push(void *, vk_flow *, const vk_batch *);
+int vk_groups_finish(vk_groups *, const vk_stage *, size_t, atomic_int *status);
+void vk_groups_destroy(vk_groups *);
+
+// Build columns must remain live through all probes. Output columns are
+// probe columns followed by build columns. Duplicate matches are preserved.
+int vk_join_create(vk_memory *, const vk_batch *build, vk_keys build_keys,
+                   vk_keys probe_keys, vk_join **);
+int vk_join_push(void *, vk_flow *, const vk_batch *);
+void vk_join_destroy(vk_join *);

@@ -88,7 +88,92 @@ static void vectors(void) {
     vk_memory_destroy(m);
 }
 
+static int verify_groups(void *arg, vk_flow *next, const vk_batch *b) {
+    (void)next;
+    unsigned *flags = arg;
+    assert(b->width==5);
+    for (size_t i=0; i<b->rows; i++) {
+        vk_cell c[5];
+        bool ok[5];
+        for (int j=0; j<5; j++) assert(!vk_read(b->cols+j,i,c+j,ok+j));
+        assert(ok[1] && ok[3] && ok[4]);
+        if (!ok[0]) {
+            assert(!ok[2] && c[3].i==0 && c[4].i==1);
+            *flags |= 1;
+        } else if (c[1].i==10) {
+            assert(c[0].i==INT64_MIN && ok[2] && c[2].f==0 && c[3].i==2 && c[4].i==2);
+            *flags |= 2;
+        } else {
+            assert(c[0].i==INT64_MIN && c[1].i==20 && ok[2] && c[2].f==8 && c[4].i==1);
+            *flags |= 4;
+        }
+    }
+    return VK_OK;
+}
+
+static int verify_join(void *arg, vk_flow *next, const vk_batch *b) {
+    (void)next;
+    unsigned *counts = arg;
+    assert(b->width==6 && b->rows<=VK_BATCH);
+    for (size_t i=0; i<b->rows; i++) {
+        vk_cell c[6];
+        bool ok;
+        for (int j=0; j<6; j++) assert(!vk_read(b->cols+j,i,c+j,&ok) && ok);
+        assert(c[0].i==c[3].i && c[1].i==c[4].i);
+        int col = c[5].f==2 ? 0 : c[5].f==-2 ? 1 : 2;
+        assert(col<2 && c[2].i>=0 && c[2].i<1200);
+        counts[2*c[2].i+col]++;
+    }
+    return VK_OK;
+}
+
+static void hashes(void) {
+    vk_pool *p = vk_create(4);
+    vk_memory *m = vk_memory_create(4,1<<20,65536);
+    assert(p && m);
+    size_t base = vk_reserved(m);
+    uint64_t mask = 7;
+    int64_t id = INT64_MIN, bucket[] = {10,10,20,10};
+    double values[] = {2,-2,8,7};
+    vk_vector cols[] = {vk_constant(VK_I64,4,&id,&mask),vk_flat(VK_I64,4,bucket,NULL),
+                        vk_flat(VK_F64,4,values,&mask)};
+    vk_batch b = {4,3,cols};
+    vk_keys keys = {2,{0,1}};
+    vk_groups *g;
+    assert(!vk_groups_create(m,keys,2,&g));
+    assert(!vk_execute(p,m,&b,&(vk_stage){vk_groups_push,g},1,NULL));
+    unsigned flags = 0;
+    vk_stage check = {verify_groups,&flags};
+    assert(!vk_groups_finish(g,&check,1,NULL) && flags==7);
+    assert(vk_groups_finish(g,&check,1,NULL)==VK_INVALID);
+    vk_groups_destroy(g);
+    assert(vk_reserved(m)==base);
+    vk_join *j;
+    assert(!vk_join_create(m,&b,keys,keys,&j));
+    int64_t seq[1200];
+    for (int i=0; i<1200; i++) seq[i]=i;
+    vk_vector probe[] = {vk_constant(VK_I64,1200,&id,NULL),vk_constant(VK_I64,1200,bucket,NULL),
+                         vk_flat(VK_I64,1200,seq,NULL)};
+    unsigned counts[2400] = {0};
+    vk_stage chain[] = {{vk_join_push,j},{verify_join,counts}};
+    vk_batch left = {1200,3,probe};
+    assert(!vk_execute(p,m,&left,chain,2,NULL));
+    for (int i=0; i<2400; i++) assert(counts[i]==1);
+    atomic_int calls = 0;
+    chain[1] = (vk_stage){interrupt,&calls};
+    assert(vk_execute(p,m,&left,chain,2,NULL)==VK_STOP && calls==1);
+    vk_join_destroy(j);
+    assert(vk_reserved(m)==base && vk_peak(m)>base && vk_peak(m)<=(1<<20));
+    vk_memory_destroy(m);
+    m = vk_memory_create(1,2048,256);
+    assert(m);
+    base = vk_reserved(m);
+    assert(vk_join_create(m,&left,keys,keys,&j)==VK_NOMEM && vk_reserved(m)==base);
+    vk_memory_destroy(m);
+    vk_destroy(p);
+}
 int main(void) {
     vectors();
     pipelines();
+    hashes();
 }
