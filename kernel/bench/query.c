@@ -5,8 +5,15 @@
 static vk_pool *pool;
 static vk_filter predicate;
 
+#ifdef DIRECT
+#include "layers/sample.h"
+#endif
 static void run(int verify) {
-    double sum = 0, *sums = NULL;
+
+#ifdef DIRECT
+ SAMPLE_START
+#endif
+ double sum = 0, *sums = NULL;
     int64_t *ids = NULL;
     size_t used = 0;
     switch (query) {
@@ -23,7 +30,11 @@ static void run(int verify) {
         CHECK(ids && sums && !vk_group_sum(pool, n, key, price, k, ids, sums, &used));
         break;
     }
-    if (verify) {
+
+#ifdef DIRECT
+ SAMPLE_END
+#endif
+ if (verify) {
         reset_check();
         if (query == GROUP) {
             for (size_t j = 0; j < used; j++) verify_row(ids[j], sums[j]);
@@ -39,7 +50,13 @@ int main(int argc, char **argv) {
     predicate = (vk_filter){day, disc, 365, 730, 5, 8};
     pool = vk_create(threads);
     CHECK(pool);
-    measure(run);
+
+#ifdef DIRECT
+ sample(run);
+#else
+ measure(run);
+#endif
+
     vk_destroy(pool);
     free(key); free(day); free(price); free(disc); free(dimkey);
     free(weight); free(oracle); free(visited);

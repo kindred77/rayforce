@@ -66,8 +66,19 @@ template<Source &s>static void register_source(ClientContext&ctx,const char*name
  CreateTableFunctionInfo info(fn);Catalog::GetSystemCatalog(ctx).CreateFunction(ctx,info);
 }
 static PreparedStatement* plan;
+#ifdef DIRECT
+#include "layers/sample.h"
+#endif
 static void run(int verify){
+
+#ifdef DIRECT
+ SAMPLE_START
+#endif
  auto r=plan->Execute();
+
+#ifdef DIRECT
+ SAMPLE_END
+#endif
  if(r->HasError()){fprintf(stderr,"%s\n",r->GetError().c_str());exit(2);}
  if(verify){
   reset_check();
@@ -97,7 +108,8 @@ int main(int argc,char**argv){
  "SELECT sum(price*disc) FROM fact_data()"};
  auto stmt=c.Prepare(sql[query]);if(stmt->HasError()){fprintf(stderr,"%s\n",stmt->GetError().c_str());return 2;}
  #ifdef DIRECT
- direct::replay(c,*stmt);
+ if (getenv("L3")) { plan=stmt.get(); sample(run); }
+ else direct::replay(c,*stmt);
 #else
  plan=stmt.get();measure(run);
 #endif

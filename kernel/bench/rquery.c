@@ -13,13 +13,24 @@ static ray_t* col(ray_t* t,const char*name,int type,void*p,int count){
  t=ray_table_add_col(t,ray_sym_intern(name,strlen(name)),v);ray_release(v);
  CHECK(t&&!RAY_IS_ERR(t));return t;
 }
+#ifdef DIRECT
+#include "layers/sample.h"
+#endif
 static void run(int verify){
+
+#ifdef DIRECT
+ SAMPLE_START
+#endif
  ray_t *r=ray_execute(g,root);
  if(!r||RAY_IS_ERR(r)){fprintf(stderr,"exec error %s\n",r?ray_err_msg(r):"null");exit(2);}
  if(query==JOIN){
   ray_t* w=ray_table_get_col(r,wid);CHECK(w&&w->len==n);
   ray_t* total=exec_reduction(rg,reduce,w);ray_release(r);r=total;
  }
+
+#ifdef DIRECT
+ SAMPLE_END
+#endif
  if(verify){
   reset_check();
   if(query==GROUP){
@@ -61,6 +72,12 @@ int main(int argc,char**argv){
   root=ray_sum(g,amount);
  }
  root=ray_optimize(g,root);CHECK(root);
- measure(run);if(rg)ray_graph_free(rg);ray_graph_free(g);ray_release(t);if(d)ray_release(d);
+
+#ifdef DIRECT
+ sample(run);
+#else
+ measure(run);
+#endif
+ if(rg)ray_graph_free(rg);ray_graph_free(g);ray_release(t);if(d)ray_release(d);
  ray_pool_destroy();ray_sym_destroy();ray_heap_destroy();
 }
