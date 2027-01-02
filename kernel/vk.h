@@ -68,3 +68,21 @@ vk_arena *vk_worker_arena(vk_memory *, unsigned worker);
 void *vk_scratch(vk_arena *, size_t bytes);
 void vk_reset(vk_arena *);
 int vk_materialize(vk_arena *, const vk_vector *, vk_vector *flat);
+
+// Stages may drop a batch, emit it, or emit multiple derived batches.
+// Memory from the worker arena lives until the allocating callback returns.
+typedef struct vk_flow vk_flow;
+typedef int (*vk_operator)(void *state, vk_flow *next, const vk_batch *input);
+typedef struct { vk_operator push; void *state; } vk_stage;
+struct vk_flow {
+    vk_arena *arena;
+    unsigned worker;
+    atomic_int *status;
+    const vk_stage *stages;
+    size_t remaining;
+};
+
+int vk_execute(vk_pool *, vk_memory *, const vk_batch *, const vk_stage *,
+               size_t stage_count, atomic_int *optional_status);
+int vk_emit(vk_flow *, const vk_batch *);
+int vk_select(vk_flow *, const vk_batch *, const size_t *indices, size_t count);

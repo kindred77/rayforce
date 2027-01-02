@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Range claiming and half-range stealing adapted from src/core/pool.c.
 // Copyright (c) 2025-2026 Anton Kundenko
-#include "vk.h"
+#include "internal.h"
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdatomic.h>
@@ -20,6 +20,7 @@ struct vk_pool {
     unsigned size, running;
     uint64_t generation;
     bool stop;
+    atomic_int *status;
     size_t rows;
     vk_sink push;
     void *context;
@@ -69,8 +70,10 @@ static void drain(slot *s) {
             size_t start = (size_t)ticket * VK_GRAIN;
             size_t len = p->rows - start;
             if (len > VK_GRAIN) len = VK_GRAIN;
-            for (size_t i = 0; i < len; i += VK_BATCH)
+            for (size_t i = 0; i < len; i += VK_BATCH) {
+                if (p->status && atomic_load(p->status)) return;
                 p->push(p->context, s->id, start+i, len-i < VK_BATCH ? len-i : VK_BATCH);
+            }
         }
     } while (steal(p, s->id));
 }
@@ -139,6 +142,10 @@ fail:
 unsigned vk_threads(const vk_pool *p) { return p->size; }
 
 int vk_scan(vk_pool *p, size_t rows, vk_sink push, void *ctx) {
+    return vk_scan_until(p, rows, push, ctx, NULL);
+}
+
+int vk_scan_until(vk_pool *p, size_t rows, vk_sink push, void *ctx, atomic_int *status) {
     if (!p || !push) return -1;
     if (!rows) return 0;
     size_t tasks = 1 + (rows-1)/VK_GRAIN;
@@ -146,12 +153,14 @@ int vk_scan(vk_pool *p, size_t rows, vk_sink push, void *ctx) {
     if (p->size == 1 || tasks == 1) {
         for (size_t i = 0; i < rows; ) {
             size_t count = rows-i < VK_BATCH ? rows-i : VK_BATCH;
+            if (status && atomic_load(status)) break;
             push(ctx, 0, i, count);
             i += count;
         }
         return 0;
     }
     pthread_mutex_lock(&p->mutex);
+    p->status = status;
     p->rows = rows;
     p->context = ctx;
     p->push = push;

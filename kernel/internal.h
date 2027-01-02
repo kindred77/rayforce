@@ -16,3 +16,5 @@ struct vk_memory {
 
 void *vk_alloc(vk_memory *, size_t count, size_t unit);
 void vk_free(vk_memory *, void *);
+int vk_scan_until(vk_pool *, size_t, vk_sink, void *, atomic_int *);
+int vk_validate(const vk_batch *);
