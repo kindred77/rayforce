@@ -8,4 +8,5 @@ for suite in native rayx equal perfect operator; do
 done
 python3 -B bench/layers/hot.py "$2/hot.csv" "$O"
 python3 -B bench/layers/run.py "$2/clean1.csv" "$O" clean 1
+python3 -B bench/layers/pair_check.py "$2/pair_check.csv" "$O"
 python3 -B bench/layers/report.py "$2" >"$2/TABLES.md"

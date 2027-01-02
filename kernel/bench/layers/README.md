@@ -32,3 +32,5 @@ Rayforce optimizes the graph before timing. Numeric join uses exec_reduction aft
 * equal0 is the six-order matched computation trial. operator0 is single-thread L1. perfect0 repeats the DuckDB group cases with perfect_ht_threshold=18. hot.csv contains all batch candidates.
 * clean1 is the primary native comparison. It uses the higher threshold for the two 65536-key cases and the default elsewhere. DuckDB plans and pair ordering are in clean1.plans. L3 shares the DuckDB process position. The trial measures time to result, not throughput under concurrent queries.
 * The number of independent processes per primary case is one per engine. Within-process medians reduce outlier sensitivity but are not independent machine-level replicates. The raw files and ranges are more informative than small percentage differences.
+
+After noticing the high variance of the 10M join in clean1, pair_check.py reruns only this diagnostic in six fresh DuckDB processes, three per block ordering. All supplemental observations remain separate from the main results.

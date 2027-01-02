@@ -33,7 +33,7 @@ def m(data,n,c,e):
     return statistics.median(data[n,c,e].values())
 
 def show(title, fields, lines):
-    print('##',title,'\n')
+    print('##',title+'\n')
     print('| '+' | '.join(fields)+' |')
     print('|---'*len(fields)+'|')
     for line in lines:
@@ -69,6 +69,25 @@ def hot():
                 lines.append([n,c,e,*[f'{t:.4f}' for t in candidates.values()],min(candidates,key=candidates.get)])
     show('L0 · 热批次原语，ns/元素',['目标行数','用例','引擎','1024','2048','8192','最快批长'],lines)
 
+def pair_check():
+    pairs=collections.defaultdict(dict)
+    with (ROOT/'pair_check.csv').open() as file:
+        for r in csv.DictReader(file):
+            j=int(r['pass'])
+            assert r['case']=='join_sum' and int(r['rows'])==10_000_000
+            assert r['first']==('L3' if j%2 else 'duck')
+            key=j,r['engine']
+            rep=int(r['rep'])
+            assert rep not in pairs[key] and int(r['ns'])>0
+            pairs[key][rep]=int(r['ns'])/1e6
+    lines=[]
+    assert len(pairs)==12
+    for j in range(6):
+        assert all(set(pairs[j,e])==set(range(3)) for e in ('duck','L3'))
+        d,a=[statistics.median(pairs[j,e].values()) for e in ('duck','L3')]
+        lines.append([j,'L3' if j%2 else 'L2',d,a,f'{(a/d-1)*100:+.1f}%'])
+    show('千万行单键连接追加复测',['进程','先执行','DuckDB L2','DuckDB L3','L3 耗时变化'],lines)
+
 def main():
     print('# 分层实测数据\n\n除 L0 外，耗时均为毫秒中位数。每格原始样本见同目录 CSV。\n')
     clean=read('clean1',NAMES,(*ENGINES,'L3'))
@@ -86,6 +105,7 @@ def main():
          table(eq,lambda n,c,v:[f'{max(v)/min(v):.2f}×'],NAMES))
     show('L1 单线程分组',fields,table(op,lambda n,c,v:[],GROUP))
     hot()
+    pair_check()
     base=collections.defaultdict(dict)
     for filename in ('native0','rayx0'):
         with (ROOT/(filename+'.csv')).open() as f:
