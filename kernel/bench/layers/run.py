@@ -63,7 +63,7 @@ def run():
                         plans=Path(dest).with_suffix('.plans')
                         with plans.open('a') as log:
                             print(n,name,'L3 first' if int(env['PAIR']) else 'L2 first',file=log)
-                            print(process.stderr,file=log)
+                            print(process.stderr.rstrip(),file=log)
                     process.check_returncode()
                     lines=process.stdout.splitlines()
                     labels=(['L3','duck'] if int(env['PAIR']) else ['duck','L3']) if paired else [e]

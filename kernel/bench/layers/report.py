@@ -38,7 +38,7 @@ def show(title, fields, lines):
     print('|---'*len(fields)+'|')
     for line in lines:
         print('| '+' | '.join(f'{x:.2f}' if isinstance(x,float) else str(x) for x in line)+' |')
-    print()
+    if title!='初测与复测波动': print()
 
 def table(d,labels,cases):
     lines=[]

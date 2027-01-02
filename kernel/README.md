@@ -1,5 +1,7 @@
 # Standalone vector kernel
 
+See the [layered benchmark](results/layers/README.md) for matched scheduling, physical execution and API comparisons.
+
 This C17 prototype supports borrowed numeric columns. The [generic API](GENERIC.md) includes nullable vectors, budgeted worker arenas, composable push stages, composite grouping and many-to-many inner joins. See the [large-scale results](results/generic/README.md). The dense interfaces below accept non-null columns. The static library needs only libc and pthreads. No SQL or Rayfall runtime, parser, planner, optimizer, catalog, storage, or database library is linked. Only the comparison adapters in `bench/` depend on the original engines.
 
 ## Build and test
@@ -42,7 +44,7 @@ int example(void) {
 
 ## Three-way comparison
 
-See [results](results/README.md) for the measured run. The benchmark generator, timer and two baseline adapters are byte-identical to the prior two-way comparison. To rebuild from pinned sources, use separate source archives from the two repositories, or clean checkouts of those commits. Run from `kernel/` with CMake 3.31, Ninja, GCC/G++ 14 and Python 3 available.
+See [results](results/README.md) for the measured run. The original benchmark is selected by building without DIRECT. The layered benchmark uses additional adapter hooks. To rebuild from pinned sources, use separate source archives from the two repositories, or clean checkouts of those commits. Run from `kernel/` with CMake 3.31, Ninja, GCC/G++ 14 and Python 3 available.
 
 ```sh
 make vk-query
