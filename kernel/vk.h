@@ -34,3 +34,37 @@ int vk_group_sum(vk_pool *, size_t rows, const int64_t *keys, const double *valu
 // Empty sums return zero. Invalid inputs and allocation failures return -1.
 int vk_join_sum(vk_pool *, size_t rows, const int64_t *keys, size_t dim_rows,
                 const int64_t *dim_keys, const double *weights, size_t domain, double *result);
+
+// Generic API. Status codes are propagated through the whole pipeline.
+#include <stdbool.h>
+#include <stdatomic.h>
+enum { VK_OK = 0, VK_STOP = 1, VK_INVALID = -1, VK_NOMEM = -2 };
+typedef enum { VK_I64, VK_F64 } vk_type;
+typedef enum { VK_FLAT, VK_CONSTANT, VK_DICTIONARY } vk_encoding;
+typedef union { int64_t i; double f; } vk_cell;
+typedef struct vk_vector {
+    vk_type type;
+    vk_encoding encoding;
+    size_t rows, offset;
+    const uint64_t *valid; // logical bitmap, low bit first, NULL means all valid
+    const void *data;      // typed values, or size_t indices for dictionary
+    const struct vk_vector *child;
+} vk_vector;
+typedef struct { size_t rows, width; const vk_vector *cols; } vk_batch;
+
+vk_vector vk_flat(vk_type, size_t rows, const void *data, const uint64_t *valid);
+vk_vector vk_constant(vk_type, size_t rows, const void *scalar, const uint64_t *valid);
+vk_vector vk_dictionary(size_t rows, const size_t *indices, const vk_vector *child,
+                        const uint64_t *valid);
+int vk_read(const vk_vector *, size_t row, vk_cell *, bool *valid);
+
+typedef struct vk_memory vk_memory;
+typedef struct vk_arena vk_arena;
+vk_memory *vk_memory_create(unsigned workers, size_t budget, size_t scratch_per_worker);
+void vk_memory_destroy(vk_memory *);
+size_t vk_reserved(const vk_memory *);
+size_t vk_peak(const vk_memory *);
+vk_arena *vk_worker_arena(vk_memory *, unsigned worker);
+void *vk_scratch(vk_arena *, size_t bytes);
+void vk_reset(vk_arena *);
+int vk_materialize(vk_arena *, const vk_vector *, vk_vector *flat);

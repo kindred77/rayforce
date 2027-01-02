@@ -3,3 +3,5 @@ vk-query
 *.o
 *.a
 vk-sanitize
+vk-generic
+vk-generic-san
